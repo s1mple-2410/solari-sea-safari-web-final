@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { bookingRef } from '@/lib/stripe';
-import { SITE } from '@/lib/site';
+import { EXPERIENCE_PLANS, getExperiencePlan } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +10,14 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
 
-  const { slotId, adults, children, name, email, phone, country, requests } = body as Record<string, unknown>;
+  const { planId, slotId, adults, children, name, email, phone, country, requests } = body as Record<string, unknown>;
   const adultsN = Number(adults);
   const childrenN = Number(children || 0);
+
+  if (planId !== undefined && planId !== null && !EXPERIENCE_PLANS.some(p => p.id === String(planId))) {
+    return NextResponse.json({ error: 'Selected experience plan was not found.' }, { status: 400 });
+  }
+  const plan = getExperiencePlan(planId ? String(planId) : undefined);
 
   if (!slotId || !name || !email || !phone) {
     return NextResponse.json({ error: 'Missing required fields: slotId, name, email, phone.' }, { status: 400 });
@@ -41,12 +46,13 @@ export async function POST(req: NextRequest) {
       return tx.booking.create({
         data: {
           ref: bookingRef(),
+          packageName: plan.name,
           slotId: slot.id,
           date: slot.date,
           time: slot.time,
           adults: adultsN,
           children: childrenN,
-          totalAmount: SITE.experience.price * (adultsN + childrenN),
+          totalAmount: plan.price * (adultsN + childrenN),
           name: String(name).trim().slice(0, 120),
           email: String(email).trim().slice(0, 120),
           phone: String(phone).trim().slice(0, 40),
@@ -59,6 +65,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       booking: {
         ref: booking.ref,
+        packageName: booking.packageName,
         date: booking.date,
         time: booking.time,
         adults: booking.adults,

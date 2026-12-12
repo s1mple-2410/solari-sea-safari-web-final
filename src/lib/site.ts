@@ -33,6 +33,69 @@ export const EXCLUSIONS = [
   'Hotel pick-up and drop-off (unless arranged separately with the reservations team)',
 ] as const;
 
+export interface ExperiencePlan {
+  id: string;
+  eyebrow: string;
+  name: string;
+  price: number;
+  currency: string;
+  summary: string;
+  inclusions: string[];
+  excludedNote?: string;
+}
+
+export const EXPERIENCE_PLANS: readonly ExperiencePlan[] = [
+  {
+    id: 'full-day-experience',
+    eyebrow: 'Make a day of it',
+    name: 'Full Day Experience',
+    price: 500,
+    currency: 'AED',
+    summary:
+      'Reserved JBR beach bed and umbrella from 10:00 GST, coastal sea safari boat journey, sunset camp, BBQ buffet dinner and live evening entertainment.',
+    inclusions: [...INCLUSIONS],
+  },
+  {
+    id: 'full-experience',
+    eyebrow: 'Sea and shore',
+    name: 'Full Experience',
+    price: 450,
+    currency: 'AED',
+    summary:
+      'Coastal boat journey from JBR followed by sunset camp access, BBQ buffet dinner and live evening entertainment.',
+    inclusions: [
+      'Boat experience',
+      'Beach camp access',
+      'Buffet dinner',
+      'Live entertainment',
+      'Soft drinks included',
+    ],
+    excludedNote: 'Beach bed and umbrella not included',
+  },
+  {
+    id: 'beach-camp-experience',
+    eyebrow: 'An evening together',
+    name: 'Beach Camp Experience',
+    price: 350,
+    currency: 'AED',
+    summary:
+      'Settle straight into the JBR beachfront camp for sunset, open-air buffet dinner and live evening performances.',
+    inclusions: [
+      'Beach camp access',
+      'Buffet dinner',
+      'Live entertainment',
+      'Soft drinks included',
+    ],
+    excludedNote: 'Boat experience and beach bed not included',
+  },
+] as const;
+
+export const ADDITIONAL_PLANS: readonly ExperiencePlan[] = EXPERIENCE_PLANS.slice(1);
+
+export function getExperiencePlan(planId?: string | null): ExperiencePlan {
+  return EXPERIENCE_PLANS.find(p => p.id === planId) ?? EXPERIENCE_PLANS[0];
+}
+
 export const JOURNEY = [
   {
     n: '01',

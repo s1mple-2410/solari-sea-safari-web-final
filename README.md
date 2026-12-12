@@ -1,10 +1,10 @@
 # Solari Sea Safari Dubai — Official Website & Booking Platform
 
-Welcome! This repository contains the complete **Solari Sea Safari Dubai** web application — featuring the flagship **Full Day Experience (AED 500)** at JBR, Dubai, live slot availability, guest enquiry handling, and Stripe-verified online booking.
+Welcome! This repository contains the complete **Solari Sea Safari Dubai** web application — featuring all three JBR experiences (**Full Day Experience — AED 500**, **Full Experience — AED 450**, and **Beach Camp Experience — AED 350**), live slot availability, guest enquiry handling, and Stripe-verified online booking.
 
-- **Home & Experience (`/`)** — Editorial showcase of the Full Day Experience, inclusions, 4-step coastal-to-camp journey, JBR meeting location, gallery, and verified FAQs.
+- **Home & Experience (`/`)** — Editorial showcase of the **Full Day Experience (AED 500)**, **Full Experience (AED 450)**, and **Beach Camp Experience (AED 350)**, inclusions, the 4-stage interactive **The Journey** scroll showcase, JBR meeting location, gallery, and interactive **Questions, answered** FAQ section.
 - **Contact & Support (`/contact`)** — Direct JBR channels (Phone, WhatsApp, Email) and segmented enquiry forms (`General Enquiry`, `Booking Enquiry`, `Report an Issue`) stored in the database.
-- **5-Step Checkout (`/checkout`)** — Live date & check-in slot selection (`10:00`, `15:00`, `16:00` GST), automatic AED total calculation, guest details, and server-verified Stripe payment confirmation.
+- **5-Step Checkout (`/checkout`)** — Interactive 5-step booking flow (`01 Experience` plan selection, `02 Booking Details` calendar & time-of-day selector, `03 Guest Details`, `04 Payment`, `05 Confirmation`) with clickable step navigation, automatic AED total calculation, and server-verified Stripe payment confirmation.
 
 ---
 
@@ -25,8 +25,8 @@ Welcome! This repository contains the complete **Solari Sea Safari Dubai** web a
 │   │   ├── globals.css # Brand design tokens (#FFFFFF, #101820, #167C91)
 │   │   ├── layout.tsx  # Manrope font, OpenGraph, Twitter & SEO metadata
 │   │   └── page.tsx    # Homepage & Schema.org JSON-LD structured data
-│   ├── components/     # Header, Footer, and FAQ accordion
-│   └── lib/            # Verified business config (site.ts), Prisma client, Stripe & Email helpers
+│   ├── components/     # Header, Footer, JourneyShowcase, BookingDateTimePicker & Faq
+│   └── lib/            # Verified business config & plans (site.ts), Prisma client, Stripe & Email helpers
 ├── .env.example        # Environment variables template
 ├── next.config.mjs     # Standalone Next.js configuration
 ├── package.json        # Dependencies and scripts
@@ -43,8 +43,8 @@ You need **Node.js (version 20 or newer)** installed on your computer.
 
 1. Download or clone the repository:
    ```powershell
-   git clone https://github.com/s1mple-2410/solari-sea-safari-web.git
-   cd solari-sea-safari-web
+   git clone https://github.com/s1mple-2410/solari-sea-safari-web-final.git
+   cd solari-sea-safari-web-final
    ```
 2. Install dependencies:
    ```powershell
@@ -76,8 +76,8 @@ You need **Node.js (version 20 or newer)** installed on your computer.
 
 1. Open Terminal and run:
    ```bash
-   git clone https://github.com/s1mple-2410/solari-sea-safari-web.git
-   cd solari-sea-safari-web
+   git clone https://github.com/s1mple-2410/solari-sea-safari-web-final.git
+   cd solari-sea-safari-web-final
    npm install
    cp .env.example .env
    npx prisma db push
@@ -128,7 +128,7 @@ Use `Authorization: Bearer <ADMIN_TOKEN>` to manage bookings and guest enquiries
 ### 1. Host on Vercel (Recommended)
 
 1. Push this repository to GitHub.
-2. Go to [Vercel.com](https://vercel.com), click **Add New Project**, and import `s1mple-2410/solari-sea-safari-web`.
+2. Go to [Vercel.com](https://vercel.com), click **Add New Project**, and import `s1mple-2410/solari-sea-safari-web-final`.
 3. Add your production environment variables (`DATABASE_URL`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_SITE_URL`, `ADMIN_TOKEN`).
 4. Click **Deploy**.
 
@@ -154,7 +154,7 @@ npm run start
 
 ### 4. Host on cPanel (Node.js App)
 
-1. Clone or upload this repository to your server folder (e.g., `/home/yourname/solari-sea-safari-web`).
+1. Clone or upload this repository to your server folder (e.g., `/home/yourname/solari-sea-safari-web-final`).
 2. Open **cPanel → Setup Node.js App** (Node 20 or 22) and point the Application Root to your folder.
 3. Add your `.env` variables in cPanel's **Environment variables** section.
 4. Run `npm install && npx prisma db push && npm run db:seed && npm run build` in cPanel Terminal, then restart the app.

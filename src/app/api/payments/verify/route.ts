@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
 
     await sendConfirmationEmail(booking.email, {
       ref: booking.ref,
+      packageName: booking.packageName,
       name: booking.name,
       date: booking.date,
       time: booking.time,
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest) {
     confirmed: true,
     booking: {
       ref: booking.ref,
+      packageName: booking.packageName,
       date: booking.date,
       time: booking.time,
       adults: booking.adults,

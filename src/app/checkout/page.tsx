@@ -1,23 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import { EXCLUSIONS, INCLUSIONS, SITE } from '@/lib/site';
-
-interface SlotItem {
-  id: string;
-  date: string;
-  time: string;
-  capacity: number;
-  remaining: number;
-}
+import BookingDateTimePicker, {
+  SlotOption,
+  TIME_PREFERENCES,
+  TimePreference,
+} from '@/components/BookingDateTimePicker';
+import { EXCLUSIONS, EXPERIENCE_PLANS, getExperiencePlan, SITE } from '@/lib/site';
 
 interface PendingBooking {
   ref: string;
+  packageName: string;
   date: string;
   time: string;
   adults: number;
@@ -41,6 +40,8 @@ const STEPS = [
   '04 Payment',
   '05 Confirmation',
 ] as const;
+
+type StepNumber = 1 | 2 | 3 | 4 | 5;
 
 function StripePaymentForm({
   booking,
@@ -79,7 +80,6 @@ function StripePaymentForm({
       return;
     }
 
-    // Server-side verification before confirming booking
     setStatusText('verifying');
     try {
       const verifyRes = await fetch('/api/payments/verify', {
@@ -126,10 +126,18 @@ function StripePaymentForm({
   );
 }
 
-export default function CheckoutPage() {
-  const [slots, setSlots] = useState<SlotItem[]>([]);
+function CheckoutContent() {
+  const searchParams = useSearchParams();
+  const initialPlanParam = searchParams.get('plan');
+
+  const [planId, setPlanId] = useState<string>(() => getExperiencePlan(initialPlanParam).id);
+  const [currentStep, setCurrentStep] = useState<StepNumber>(1);
+  const [maxStep, setMaxStep] = useState<StepNumber>(1);
+
+  const [slots, setSlots] = useState<SlotOption[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
   const [selectedDate, setSelectedDate] = useState('');
+  const [timeChoice, setTimeChoice] = useState<TimePreference['id']>('flexible');
   const [slotId, setSlotId] = useState('');
 
   const [adults, setAdults] = useState(2);
@@ -149,34 +157,84 @@ export default function CheckoutPage() {
   const [confirmed, setConfirmed] = useState(false);
 
   useEffect(() => {
+    if (initialPlanParam && EXPERIENCE_PLANS.some(p => p.id === initialPlanParam)) {
+      setPlanId(initialPlanParam);
+    }
+  }, [initialPlanParam]);
+
+  useEffect(() => {
     fetch('/api/slots')
       .then(res => res.json())
       .then(data => {
-        const list: SlotItem[] = data.slots || [];
+        const list: SlotOption[] = data.slots || [];
         setSlots(list);
-        if (list.length > 0) {
-          setSelectedDate(list[0].date);
-          setSlotId(list[0].id);
+        const firstOpen = list.find(s => s.remaining > 0) ?? list[0];
+        if (firstOpen) {
+          setSelectedDate(firstOpen.date);
+          setSlotId(firstOpen.id);
         }
       })
       .catch(() => setError('Unable to load available operating dates.'))
       .finally(() => setLoadingSlots(false));
   }, []);
 
-  const dates = useMemo(() => Array.from(new Set(slots.map(s => s.date))), [slots]);
   const timesForDate = useMemo(() => slots.filter(s => s.date === selectedDate), [slots, selectedDate]);
+  const selectedTimePref =
+    TIME_PREFERENCES.find(t => t.id === timeChoice) ?? TIME_PREFERENCES[3];
 
   useEffect(() => {
-    if (timesForDate.length > 0 && !timesForDate.some(t => t.id === slotId)) {
-      setSlotId(timesForDate[0].id);
+    if (timesForDate.length === 0) return;
+    const preferred = timesForDate.find(
+      s => s.time === selectedTimePref.preferredTime && s.remaining > 0
+    );
+    const fallback = timesForDate.find(s => s.remaining > 0) ?? timesForDate[0];
+    const resolved = preferred ?? fallback;
+    if (resolved && resolved.id !== slotId) {
+      setSlotId(resolved.id);
     }
-  }, [timesForDate, slotId]);
+  }, [timesForDate, selectedTimePref.preferredTime, slotId]);
 
+  const selectedPlan = getExperiencePlan(planId);
   const selectedSlot = slots.find(s => s.id === slotId);
   const totalGuests = adults + children;
-  const totalAmount = totalGuests * SITE.experience.price;
+  const totalAmount = totalGuests * selectedPlan.price;
 
-  const currentStep = confirmed ? 5 : pendingBooking ? 4 : 2;
+  function invalidatePendingBooking() {
+    if (pendingBooking || clientSecret || paymentGatewayUnavailable) {
+      setPendingBooking(null);
+      setClientSecret(null);
+      setPaymentGatewayUnavailable(null);
+      setMaxStep(prev => (prev > 3 ? 3 : prev));
+    }
+  }
+
+  function goToStep(target: StepNumber) {
+    setError('');
+    setCurrentStep(target);
+    setMaxStep(prev => (target > prev ? target : prev));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function canNavigateTo(stepNum: StepNumber): boolean {
+    if (confirmed) return stepNum === 5;
+    if (stepNum === 5) return false;
+    if (stepNum === 4) return Boolean(pendingBooking);
+    if (stepNum === 1 || stepNum === 2) return true;
+    return stepNum <= maxStep;
+  }
+
+  function handleContinueFromBookingDetails() {
+    setError('');
+    if (!slotId) {
+      setError('Please select a date and check-in slot.');
+      return;
+    }
+    if (selectedSlot && totalGuests > selectedSlot.remaining) {
+      setError(`Only ${selectedSlot.remaining} spaces remain for this slot.`);
+      return;
+    }
+    goToStep(3);
+  }
 
   async function handleProceedToPayment(e: React.FormEvent) {
     e.preventDefault();
@@ -206,6 +264,7 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          planId: selectedPlan.id,
           slotId,
           adults,
           children,
@@ -213,7 +272,12 @@ export default function CheckoutPage() {
           email: email.trim(),
           phone: phone.trim(),
           country: country.trim(),
-          requests: requests.trim(),
+          requests: [
+            selectedTimePref ? `Preferred time: ${selectedTimePref.label}` : '',
+            requests.trim(),
+          ]
+            .filter(Boolean)
+            .join(' · '),
         }),
       });
 
@@ -225,6 +289,7 @@ export default function CheckoutPage() {
 
       const created: PendingBooking = {
         ref: bookingData.booking.ref,
+        packageName: bookingData.booking.packageName || selectedPlan.name,
         date: bookingData.booking.date,
         time: bookingData.booking.time,
         adults: bookingData.booking.adults,
@@ -246,6 +311,7 @@ export default function CheckoutPage() {
       if (!intentRes.ok) {
         if (intentRes.status === 503 && intentData.code === 'PAYMENT_NOT_CONFIGURED') {
           setPaymentGatewayUnavailable(intentData.error);
+          goToStep(4);
           return;
         }
         setError(intentData.error || 'Unable to initialize online payment.');
@@ -256,15 +322,28 @@ export default function CheckoutPage() {
         setPaymentGatewayUnavailable(
           'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing in environment configuration. Please set it in .env to render the secure payment form.'
         );
+        goToStep(4);
         return;
       }
 
       setClientSecret(intentData.clientSecret);
+      goToStep(4);
     } catch {
       setError('Network error while preparing checkout. Please try again.');
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleResetForNewBooking() {
+    setConfirmed(false);
+    setPendingBooking(null);
+    setClientSecret(null);
+    setPaymentGatewayUnavailable(null);
+    setError('');
+    setCurrentStep(1);
+    setMaxStep(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   return (
@@ -277,26 +356,39 @@ export default function CheckoutPage() {
               Online Reservations · JBR, Dubai
             </p>
             <h1 className="h-display mt-3 text-4xl text-white md:text-5xl">
-              {SITE.experience.name} — AED {SITE.experience.price}
+              {selectedPlan.name} — {selectedPlan.currency} {selectedPlan.price}
             </h1>
 
             <ol className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/15 pt-6 text-xs font-medium">
               {STEPS.map((label, idx) => {
-                const stepNum = idx + 1;
+                const stepNum = (idx + 1) as StepNumber;
                 const active = stepNum === currentStep;
-                const done = stepNum < currentStep;
+                const done = stepNum < currentStep || (stepNum <= maxStep && !active);
+                const clickable = canNavigateTo(stepNum);
+
                 return (
-                  <li
-                    key={label}
-                    className={`tabular-nums ${
-                      active
-                        ? 'font-semibold text-white'
-                        : done
-                          ? 'text-ocean'
-                          : 'text-white/45'
-                    }`}
-                  >
-                    {label}
+                  <li key={label} className="tabular-nums">
+                    <button
+                      type="button"
+                      disabled={!clickable}
+                      aria-current={active ? 'step' : undefined}
+                      onClick={() => {
+                        if (clickable && stepNum !== currentStep) {
+                          goToStep(stepNum);
+                        }
+                      }}
+                      className={`border-b-2 pb-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ocean ${
+                        active
+                          ? 'border-ocean font-semibold text-white'
+                          : done && clickable
+                            ? 'border-transparent text-ocean hover:border-ocean/60 hover:text-white cursor-pointer'
+                            : clickable
+                              ? 'border-transparent text-white/70 hover:text-white cursor-pointer'
+                              : 'border-transparent text-white/45 cursor-not-allowed'
+                      }`}
+                    >
+                      {label}
+                    </button>
                   </li>
                 );
               })}
@@ -307,7 +399,7 @@ export default function CheckoutPage() {
         <section className="section-pad bg-mist">
           <div className="container-shell grid gap-12 lg:grid-cols-[1.35fr_0.85fr] lg:gap-16">
             <div className="border border-navy/10 bg-white p-8 md:p-10">
-              {confirmed && pendingBooking ? (
+              {currentStep === 5 && confirmed && pendingBooking ? (
                 <div className="space-y-6">
                   <p className="kicker">Step 5 · Confirmation</p>
                   <h2 className="h-display text-3xl text-navy">
@@ -325,7 +417,7 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex justify-between py-3.5">
                       <dt className="text-navy/60">Experience</dt>
-                      <dd className="font-medium text-navy">{SITE.experience.name}</dd>
+                      <dd className="font-medium text-navy">{pendingBooking.packageName}</dd>
                     </div>
                     <div className="flex justify-between py-3.5">
                       <dt className="text-navy/60">Date &amp; Check-in</dt>
@@ -355,7 +447,7 @@ export default function CheckoutPage() {
                   <div className="flex flex-wrap gap-4 pt-2">
                     <a
                       href={`https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
-                        `Hello Solari Sea Safari, my confirmed booking reference is ${pendingBooking.ref} for ${pendingBooking.date} at ${pendingBooking.time} GST.`
+                        `Hello Solari Sea Safari, my confirmed booking reference is ${pendingBooking.ref} (${pendingBooking.packageName}) for ${pendingBooking.date} at ${pendingBooking.time} GST.`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -363,20 +455,29 @@ export default function CheckoutPage() {
                     >
                       Confirm Meeting Pin on WhatsApp
                     </a>
+                    <button
+                      type="button"
+                      onClick={handleResetForNewBooking}
+                      className="btn-outline-dark"
+                    >
+                      Book Another Experience
+                    </button>
                     <Link href="/" className="btn-outline-dark">
                       Return Home
                     </Link>
                   </div>
                 </div>
-              ) : pendingBooking ? (
+              ) : currentStep === 4 && pendingBooking ? (
                 <div className="space-y-6">
-                  <div>
-                    <p className="kicker">Step 4 · Secure Online Payment</p>
-                    <h2 className="h-display mt-2 text-3xl text-navy">Complete your payment</h2>
-                    <p className="mt-2 text-sm text-navy/65 tabular-nums">
-                      Reserved Reference <span className="font-semibold text-navy">{pendingBooking.ref}</span> ·{' '}
-                      {pendingBooking.date} at {pendingBooking.time} GST · Status: Pending Payment
-                    </p>
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="kicker">Step 4 · Secure Online Payment</p>
+                      <h2 className="h-display mt-2 text-3xl text-navy">Complete your payment</h2>
+                      <p className="mt-2 text-sm text-navy/65 tabular-nums">
+                        Reserved Reference <span className="font-semibold text-navy">{pendingBooking.ref}</span> ·{' '}
+                        {pendingBooking.packageName} · {pendingBooking.date} at {pendingBooking.time} GST
+                      </p>
+                    </div>
                   </div>
 
                   {error && (
@@ -395,14 +496,15 @@ export default function CheckoutPage() {
                       </p>
                       <p className="text-xs text-navy/60 tabular-nums">
                         Your booking request has been saved locally under reference{' '}
-                        <span className="font-semibold text-navy">{pendingBooking.ref}</span> with status{' '}
+                        <span className="font-semibold text-navy">{pendingBooking.ref}</span> for{' '}
+                        <span className="font-semibold text-navy">{pendingBooking.packageName}</span> with status{' '}
                         <span className="font-semibold text-navy">PENDING</span> (total {pendingBooking.currency}{' '}
                         {pendingBooking.total}). Payment is never simulated.
                       </p>
                       <div className="flex flex-wrap gap-3 pt-2">
                         <a
                           href={`https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
-                            `Hello Solari Sea Safari, I would like to complete payment for booking ${pendingBooking.ref} (${pendingBooking.date}, ${pendingBooking.time} GST, ${pendingBooking.adults} adults, ${pendingBooking.children} children — ${pendingBooking.currency} ${pendingBooking.total}).`
+                            `Hello Solari Sea Safari, I would like to complete payment for booking ${pendingBooking.ref} (${pendingBooking.packageName}, ${pendingBooking.date}, ${pendingBooking.time} GST, ${pendingBooking.adults} adults, ${pendingBooking.children} children — ${pendingBooking.currency} ${pendingBooking.total}).`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -412,33 +514,175 @@ export default function CheckoutPage() {
                         </a>
                         <button
                           type="button"
-                          onClick={() => {
-                            setPendingBooking(null);
-                            setPaymentGatewayUnavailable(null);
-                          }}
+                          onClick={() => goToStep(3)}
                           className="btn-outline-dark"
                         >
-                          Edit Booking Details
+                          ← Back to Guest Details
                         </button>
                       </div>
                     </div>
                   ) : clientSecret && stripePromise ? (
-                    <Elements stripe={stripePromise} options={{ clientSecret }}>
-                      <StripePaymentForm
-                        booking={pendingBooking}
-                        onVerified={() => setConfirmed(true)}
-                        onError={setError}
-                      />
-                    </Elements>
+                    <div className="space-y-5">
+                      <Elements stripe={stripePromise} options={{ clientSecret }}>
+                        <StripePaymentForm
+                          booking={pendingBooking}
+                          onVerified={() => {
+                            setConfirmed(true);
+                            goToStep(5);
+                          }}
+                          onError={setError}
+                        />
+                      </Elements>
+                      <button
+                        type="button"
+                        onClick={() => goToStep(3)}
+                        className="btn-outline-dark"
+                      >
+                        ← Back to Guest Details
+                      </button>
+                    </div>
                   ) : null}
                 </div>
-              ) : (
+              ) : currentStep === 3 ? (
                 <form onSubmit={handleProceedToPayment} className="space-y-8" noValidate>
+                  <div>
+                    <p className="kicker">Step 3 · Guest Details</p>
+                    <h2 className="h-display mt-2 text-2xl text-navy">
+                      Customer information
+                    </h2>
+                    <p className="mt-2 text-sm text-navy/60 tabular-nums">
+                      {selectedPlan.name} · {selectedDate} · {selectedSlot ? `${selectedSlot.time} GST` : ''} · {totalGuests} guest(s)
+                    </p>
+                  </div>
+
+                  {error && (
+                    <div role="alert" className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="g-name" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
+                        Full Name *
+                      </label>
+                      <input
+                        id="g-name"
+                        type="text"
+                        required
+                        value={name}
+                        onChange={e => {
+                          setName(e.target.value);
+                          invalidatePendingBooking();
+                        }}
+                        placeholder="Full name as on passport/ID"
+                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="g-email" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
+                        Email Address *
+                      </label>
+                      <input
+                        id="g-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={e => {
+                          setEmail(e.target.value);
+                          invalidatePendingBooking();
+                        }}
+                        placeholder="you@example.com"
+                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="g-phone" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
+                        Phone / WhatsApp *
+                      </label>
+                      <input
+                        id="g-phone"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={e => {
+                          setPhone(e.target.value);
+                          invalidatePendingBooking();
+                        }}
+                        placeholder="+971 50 000 0000"
+                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="g-country" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
+                        Country
+                      </label>
+                      <input
+                        id="g-country"
+                        type="text"
+                        value={country}
+                        onChange={e => {
+                          setCountry(e.target.value);
+                          invalidatePendingBooking();
+                        }}
+                        placeholder="Country of residence"
+                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="g-requests" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
+                      Special Requests (Dietary Needs / Children Ages / Accessibility)
+                    </label>
+                    <textarea
+                      id="g-requests"
+                      rows={3}
+                      value={requests}
+                      onChange={e => {
+                        setRequests(e.target.value);
+                        invalidatePendingBooking();
+                      }}
+                      placeholder="Share dietary requirements, child ages or accessibility notes..."
+                      className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      className="btn-outline-dark"
+                    >
+                      ← Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting || loadingSlots}
+                      className="btn-ocean flex-1 disabled:opacity-60"
+                    >
+                      {submitting
+                        ? 'Reserving Slot...'
+                        : `Continue to Payment — ${selectedPlan.currency} ${totalAmount}`}
+                    </button>
+                  </div>
+                </form>
+              ) : currentStep === 2 ? (
+                <div className="space-y-8">
                   <div>
                     <p className="kicker">Step 2 · Booking Details</p>
                     <h2 className="h-display mt-2 text-2xl text-navy">
                       Select date, check-in slot &amp; guests
                     </h2>
+                    <p className="mt-2 text-sm text-navy/60">
+                      Selected plan:{' '}
+                      <span className="font-semibold text-navy">
+                        {selectedPlan.name} ({selectedPlan.currency} {selectedPlan.price} / person)
+                      </span>
+                    </p>
                   </div>
 
                   {error && (
@@ -449,44 +693,25 @@ export default function CheckoutPage() {
 
                   {loadingSlots ? (
                     <p className="text-sm text-navy/60">Checking live operating schedule...</p>
-                  ) : (
-                    <div className="grid gap-6 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="date" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Operating Date *
-                        </label>
-                        <select
-                          id="date"
-                          value={selectedDate}
-                          onChange={e => setSelectedDate(e.target.value)}
-                          className="mt-2 w-full border border-navy/20 bg-white px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
-                        >
-                          {dates.map(d => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="slot" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Check-in Time (GST) *
-                        </label>
-                        <select
-                          id="slot"
-                          value={slotId}
-                          onChange={e => setSlotId(e.target.value)}
-                          className="mt-2 w-full border border-navy/20 bg-white px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
-                        >
-                          {timesForDate.map(s => (
-                            <option key={s.id} value={s.id} disabled={s.remaining === 0}>
-                              {s.time} GST — {s.remaining} places left
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                  ) : slots.length === 0 ? (
+                    <div className="border border-navy/15 bg-mist p-6 text-sm text-navy/75">
+                      No upcoming operating slots are currently open online. Please message our team on WhatsApp or visit Contact &amp; Support to arrange your date.
                     </div>
+                  ) : (
+                    <BookingDateTimePicker
+                      slots={slots}
+                      selectedDate={selectedDate}
+                      timeChoice={timeChoice}
+                      selectedSlot={selectedSlot}
+                      onSelectDate={isoDate => {
+                        setSelectedDate(isoDate);
+                        invalidatePendingBooking();
+                      }}
+                      onSelectTimeChoice={choice => {
+                        setTimeChoice(choice);
+                        invalidatePendingBooking();
+                      }}
+                    />
                   )}
 
                   <div className="grid gap-6 sm:grid-cols-2">
@@ -500,7 +725,10 @@ export default function CheckoutPage() {
                         min={1}
                         max={20}
                         value={adults}
-                        onChange={e => setAdults(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                        onChange={e => {
+                          setAdults(Math.max(1, Math.min(20, Number(e.target.value) || 1)));
+                          invalidatePendingBooking();
+                        }}
                         className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
                       />
                     </div>
@@ -514,114 +742,138 @@ export default function CheckoutPage() {
                         min={0}
                         max={10}
                         value={children}
-                        onChange={e => setChildren(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                        onChange={e => {
+                          setChildren(Math.max(0, Math.min(10, Number(e.target.value) || 0)));
+                          invalidatePendingBooking();
+                        }}
                         className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
                       />
                     </div>
                   </div>
 
-                  <div className="border-t border-navy/10 pt-8">
-                    <p className="kicker">Step 3 · Customer Information</p>
-                    <h3 className="h-display mt-2 text-2xl text-navy">Guest details</h3>
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(1)}
+                      className="btn-outline-dark"
+                    >
+                      ← Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loadingSlots || slots.length === 0}
+                      onClick={handleContinueFromBookingDetails}
+                      className="btn-ocean flex-1 disabled:opacity-60"
+                    >
+                      Continue to Guest Details
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  <div>
+                    <p className="kicker">Step 1 · Experience</p>
+                    <h2 className="h-display mt-2 text-2xl text-navy">
+                      Select your Solari experience plan
+                    </h2>
+                    <p className="mt-2 text-sm text-navy/65">
+                      Choose one of our three JBR experiences. Your total updates automatically based on your selection and guest count.
+                    </p>
+                  </div>
 
-                    <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="g-name" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Full Name *
-                        </label>
-                        <input
-                          id="g-name"
-                          type="text"
-                          required
-                          value={name}
-                          onChange={e => setName(e.target.value)}
-                          placeholder="Full name as on passport/ID"
-                          className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
-                        />
-                      </div>
+                  <div role="radiogroup" aria-label="Solari experience plans" className="space-y-4">
+                    {EXPERIENCE_PLANS.map(plan => {
+                      const isSelected = plan.id === selectedPlan.id;
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            if (plan.id !== planId) {
+                              setPlanId(plan.id);
+                              invalidatePendingBooking();
+                            }
+                          }}
+                          className={`w-full border p-6 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ocean ${
+                            isSelected
+                              ? 'border-ocean bg-ocean/[0.04]'
+                              : 'border-navy/15 bg-white hover:border-navy/40'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              <span
+                                aria-hidden="true"
+                                className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                  isSelected ? 'border-ocean' : 'border-navy/30'
+                                }`}
+                              >
+                                {isSelected && <span className="h-2 w-2 rounded-full bg-ocean" />}
+                              </span>
+                              <div>
+                                <p className="text-xs font-semibold tracking-[0.16em] text-ocean uppercase">
+                                  {plan.eyebrow}
+                                </p>
+                                <h3 className="h-display mt-1 text-xl text-navy">
+                                  {plan.name}
+                                </h3>
+                              </div>
+                            </div>
+                            <p className="text-xl font-semibold text-navy tabular-nums">
+                              {plan.currency} {plan.price}{' '}
+                              <span className="text-xs font-normal text-navy/60">/ person</span>
+                            </p>
+                          </div>
 
-                      <div>
-                        <label htmlFor="g-email" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Email Address *
-                        </label>
-                        <input
-                          id="g-email"
-                          type="email"
-                          required
-                          value={email}
-                          onChange={e => setEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
-                        />
-                      </div>
+                          <p className="mt-3 pl-7 text-sm leading-relaxed text-navy/70">
+                            {plan.summary}
+                          </p>
 
-                      <div>
-                        <label htmlFor="g-phone" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Phone / WhatsApp *
-                        </label>
-                        <input
-                          id="g-phone"
-                          type="tel"
-                          required
-                          value={phone}
-                          onChange={e => setPhone(e.target.value)}
-                          placeholder="+971 50 000 0000"
-                          className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="g-country" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                          Country
-                        </label>
-                        <input
-                          id="g-country"
-                          type="text"
-                          value={country}
-                          onChange={e => setCountry(e.target.value)}
-                          placeholder="Country of residence"
-                          className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-5">
-                      <label htmlFor="g-requests" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                        Special Requests (Dietary Needs / Children Ages / Accessibility)
-                      </label>
-                      <textarea
-                        id="g-requests"
-                        rows={3}
-                        value={requests}
-                        onChange={e => setRequests(e.target.value)}
-                        placeholder="Share dietary requirements, child ages or accessibility notes..."
-                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
-                      />
-                    </div>
+                          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 pl-7 text-xs text-navy/75">
+                            {plan.inclusions.map(item => (
+                              <span key={item} className="inline-flex items-center gap-1.5">
+                                <span className="text-ocean">✓</span>
+                                <span>{item}</span>
+                              </span>
+                            ))}
+                            {plan.excludedNote && (
+                              <span className="inline-flex items-center gap-1.5 text-navy/50">
+                                <span>—</span>
+                                <span>{plan.excludedNote}</span>
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <button
-                    type="submit"
-                    disabled={submitting || loadingSlots}
-                    className="btn-ocean w-full disabled:opacity-60"
+                    type="button"
+                    onClick={() => goToStep(2)}
+                    className="btn-ocean w-full"
                   >
-                    {submitting ? 'Reserving Slot...' : `Continue to Payment — AED ${totalAmount}`}
+                    Continue to Booking Details
                   </button>
-                </form>
+                </div>
               )}
             </div>
 
             <aside className="space-y-6">
               <div className="bg-navy p-8 text-white">
                 <p className="text-xs font-semibold tracking-[0.18em] text-white/55 uppercase">
-                  Step 1 · Experience Summary
+                  Experience Summary
                 </p>
-                <h2 className="h-display mt-2 text-2xl text-white">{SITE.experience.name}</h2>
+                <h2 className="h-display mt-2 text-2xl text-white">{selectedPlan.name}</h2>
 
                 <dl className="mt-6 divide-y divide-white/10 border-y border-white/10 text-sm">
                   <div className="flex justify-between py-3.5">
                     <dt className="text-white/65">Rate per guest</dt>
-                    <dd className="tabular-nums">AED {SITE.experience.price}</dd>
+                    <dd className="tabular-nums">
+                      {selectedPlan.currency} {selectedPlan.price}
+                    </dd>
                   </div>
                   <div className="flex justify-between py-3.5">
                     <dt className="text-white/65">Guests</dt>
@@ -630,16 +882,18 @@ export default function CheckoutPage() {
                     </dd>
                   </div>
                   {selectedSlot && (
-                    <div className="flex justify-between py-3.5">
+                    <div className="flex justify-between gap-4 py-3.5">
                       <dt className="text-white/65">Selected Slot</dt>
-                      <dd className="tabular-nums">
-                        {selectedSlot.date} · {selectedSlot.time} GST
+                      <dd className="text-right tabular-nums">
+                        {selectedSlot.date} · {selectedTimePref.label} ({selectedSlot.time} GST)
                       </dd>
                     </div>
                   )}
                   <div className="flex justify-between py-4 text-base font-semibold">
                     <dt>Total</dt>
-                    <dd className="text-white tabular-nums">AED {totalAmount}</dd>
+                    <dd className="text-white tabular-nums">
+                      {selectedPlan.currency} {totalAmount}
+                    </dd>
                   </div>
                 </dl>
 
@@ -647,7 +901,7 @@ export default function CheckoutPage() {
                   Verified Inclusions
                 </p>
                 <ul className="mt-3 space-y-2.5 text-sm text-white/80">
-                  {INCLUSIONS.map(item => (
+                  {selectedPlan.inclusions.map(item => (
                     <li key={item} className="flex items-baseline gap-3">
                       <span className="text-xs text-ocean">✓</span>
                       <span>{item}</span>
@@ -655,7 +909,8 @@ export default function CheckoutPage() {
                   ))}
                 </ul>
 
-                <div className="mt-6 border-t border-white/10 pt-4 text-xs text-white/55 space-y-1.5">
+                <div className="mt-6 space-y-1.5 border-t border-white/10 pt-4 text-xs text-white/55">
+                  {selectedPlan.excludedNote && <p>Excludes: {selectedPlan.excludedNote}</p>}
                   {EXCLUSIONS.map(ex => (
                     <p key={ex}>Excludes: {ex}</p>
                   ))}
@@ -674,5 +929,35 @@ export default function CheckoutPage() {
       </main>
       <Footer />
     </>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="pt-16 md:pt-20">
+            <section className="bg-navy py-16 text-white md:py-20">
+              <div className="container-shell">
+                <p className="text-xs font-semibold tracking-[0.18em] text-white/60 uppercase">
+                  Online Reservations · JBR, Dubai
+                </p>
+                <h1 className="h-display mt-3 text-4xl text-white md:text-5xl">
+                  Loading Checkout...
+                </h1>
+              </div>
+            </section>
+            <section className="section-pad bg-mist">
+              <div className="container-shell h-96" />
+            </section>
+          </main>
+          <Footer />
+        </>
+      }
+    >
+      <CheckoutContent />
+    </Suspense>
   );
 }

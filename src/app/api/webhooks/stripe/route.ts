@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     if (booking && booking.status !== 'CONFIRMED') {
       await prisma.booking.update({ where: { id: booking.id }, data: { status: 'CONFIRMED' } });
       await sendConfirmationEmail(booking.email, {
-        ref: booking.ref, name: booking.name, date: booking.date, time: booking.time,
+        ref: booking.ref, packageName: booking.packageName, name: booking.name, date: booking.date, time: booking.time,
         adults: booking.adults, children: booking.children, total: booking.totalAmount, currency: booking.currency,
       });
     }

@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 
 interface ConfirmationEmailPayload {
   ref: string;
+  packageName?: string;
   name: string;
   date: string;
   time: string;
@@ -42,7 +43,7 @@ export async function sendConfirmationEmail(to: string, booking: ConfirmationEma
     text: [
       `Dear ${booking.name},`,
       '',
-      `Your Solari Sea Safari Full Day Experience is confirmed.`,
+      `Your Solari Sea Safari ${booking.packageName || 'Full Day Experience'} is confirmed.`,
       `Reference: ${booking.ref}`,
       `Date: ${booking.date}`,
       `Check-in: ${booking.time} GST`,

@@ -3,7 +3,8 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import Faq from '@/components/Faq';
-import { EXCLUSIONS, FAQS, INCLUSIONS, JOURNEY, SITE } from '@/lib/site';
+import JourneyShowcase from '@/components/JourneyShowcase';
+import { ADDITIONAL_PLANS, EXCLUSIONS, FAQS, INCLUSIONS, SITE } from '@/lib/site';
 
 export default function HomePage() {
   const jsonLd = {
@@ -96,114 +97,145 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* C. EXPERIENCE INTRODUCTION */}
+        {/* C. EXPERIENCE INTRODUCTION (LEFT) + IMAGE (CENTER) + WHAT'S INCLUDED (RIGHT) */}
         <section id="experience" className="section-pad bg-white">
-          <div className="container-shell grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-            <div className="relative aspect-[4/3] bg-mist">
-              <Image
-                src="/assets/intro-beach-escape.webp"
-                alt="Luxury sunbeds and cream beach umbrellas on JBR beachfront facing the Arabian Gulf"
-                fill
-                className="object-cover"
-                sizes="(max-width:1024px) 100vw, 50vw"
-              />
-            </div>
-            <div>
-              <p className="kicker">The Full Day Experience</p>
-              <h2 className="h-display mt-3 text-3xl text-navy md:text-4xl">
-                One day. Sea, shore and an evening you&apos;ll keep.
-              </h2>
-              <p className="mt-5 text-base leading-relaxed text-navy/70">
-                Arrive at JBR to your beach bed and umbrella. Cruise the coastline as the skyline opens up, return to the camp as daylight softens, gather for a buffet dinner — and stay as drummers, dancers and fire performers close the evening under the lights.
-              </p>
-              <p className="mt-4 text-sm text-navy/55">
-                {SITE.scheduleNote}
-              </p>
-              <div className="mt-8">
-                <Link href="/checkout" className="btn-outline-dark">
-                  Reserve — AED {SITE.experience.price}
-                </Link>
+          <div className="w-full px-6 md:px-8 lg:px-10">
+            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[0.9fr_1.28fr_0.98fr] lg:items-stretch lg:gap-10">
+              {/* Left (2): The Full Day Experience */}
+              <div>
+                <p className="kicker">The Full Day Experience</p>
+                <h2 className="h-display mt-3 text-3xl text-navy xl:text-[2.15rem] xl:leading-[1.14]">
+                  One day. Sea, shore and an evening you&apos;ll keep.
+                </h2>
+                <p className="mt-5 text-base leading-relaxed text-navy/70">
+                  Arrive at JBR to your beach bed and umbrella. Cruise the coastline as the skyline opens up, return to the camp as daylight softens, gather for a buffet dinner — and stay as drummers, dancers and fire performers close the evening under the lights.
+                </p>
+                <p className="mt-4 text-sm leading-relaxed text-navy/55">
+                  {SITE.scheduleNote}
+                </p>
+                <div className="mt-8">
+                  <Link href="/checkout" className="btn-outline-dark">
+                    Reserve — AED {SITE.experience.price}
+                  </Link>
+                </div>
+              </div>
+
+              {/* Center: Beachfront Image */}
+              <div className="relative aspect-[4/3] bg-mist lg:aspect-auto lg:h-full lg:min-h-[500px]">
+                <Image
+                  src="/assets/intro-beach-escape.webp"
+                  alt="Luxury sunbeds and cream beach umbrellas on JBR beachfront facing the Arabian Gulf"
+                  fill
+                  className="object-cover object-center"
+                  sizes="(max-width:1024px) 100vw, 42vw"
+                />
+              </div>
+
+              {/* Right (1): What's Included */}
+              <div>
+                <p className="kicker">What&apos;s Included</p>
+                <h3 className="h-display mt-3 text-3xl text-navy xl:text-[2.15rem] xl:leading-[1.14]">
+                  Everything in one price
+                </h3>
+                <p className="mt-4 text-base leading-relaxed text-navy/70">
+                  <span className="font-semibold text-navy tabular-nums">AED {SITE.experience.price}</span> per person, confirmed online upon verified payment.
+                </p>
+
+                <ul className="mt-6 divide-y divide-navy/10 border-y border-navy/10">
+                  {INCLUSIONS.map((item, idx) => (
+                    <li key={item} className="flex items-baseline gap-4 py-3.5 text-[15px] leading-snug text-navy">
+                      <span className="text-xs font-semibold text-ocean tabular-nums">
+                        0{idx + 1}
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-5 space-y-1.5 text-sm leading-relaxed text-navy/60">
+                  {EXCLUSIONS.map(note => (
+                    <p key={note}>Not included: {note}</p>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* D. WHAT'S INCLUDED */}
-        <section className="section-pad bg-mist">
-          <div className="container-shell grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-            <div>
-              <p className="kicker">What&apos;s Included</p>
+        {/* D. PAGE-3: TWO ADDITIONAL SOLARI EXPERIENCES (AED 450 & AED 350) */}
+        <section id="experiences" className="section-pad bg-mist">
+          <div className="w-full px-6 md:px-8 lg:px-10">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="kicker">More Ways to Enjoy Solari</p>
               <h2 className="h-display mt-3 text-3xl text-navy md:text-4xl">
-                Everything in one price
+                Two more ways to experience the coast
               </h2>
-              <p className="mt-4 text-base text-navy/70">
-                <span className="font-semibold text-navy tabular-nums">AED {SITE.experience.price}</span> per person, confirmed online upon verified payment.
+              <p className="mt-4 text-base leading-relaxed text-navy/70">
+                Alongside our AED {SITE.experience.price} Full Day Experience, choose the package that suits your evening at JBR.
               </p>
             </div>
 
-            <div>
-              <ul className="divide-y divide-navy/10 border-y border-navy/10">
-                {INCLUSIONS.map((item, idx) => (
-                  <li key={item} className="flex items-baseline gap-5 py-4 text-base text-navy">
-                    <span className="text-xs font-semibold text-ocean tabular-nums">
-                      0{idx + 1}
-                    </span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-5 space-y-1.5 text-sm text-navy/60">
-                {EXCLUSIONS.map(note => (
-                  <p key={note}>Not included: {note}</p>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* E. THE JOURNEY — clean, to-the-point chapters matching the original flow */}
-        <section className="section-pad bg-white">
-          <div className="container-shell">
-            <div className="max-w-2xl">
-              <p className="kicker">The Journey</p>
-              <h2 className="h-display mt-3 text-3xl text-navy md:text-4xl">
-                From the first sea breeze to the last light
-              </h2>
-            </div>
-
-            <div className="mt-14 space-y-16 md:space-y-20">
-              {JOURNEY.map((step, i) => (
+            <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-2 lg:mt-14 lg:gap-10">
+              {ADDITIONAL_PLANS.map(plan => (
                 <div
-                  key={step.n}
-                  className={`grid items-center gap-10 lg:grid-cols-2 lg:gap-16 ${
-                    i % 2 === 1 ? 'lg:[&>*:first-child]:order-2' : ''
-                  }`}
+                  key={plan.id}
+                  className="flex flex-col justify-between border border-navy/10 bg-white p-8 md:p-10 lg:p-12"
                 >
-                  <div className="relative aspect-[16/10] bg-mist">
-                    <Image
-                      src={step.img}
-                      alt={step.alt}
-                      fill
-                      className="object-cover"
-                      sizes="(max-width:1024px) 100vw, 50vw"
-                    />
+                  <div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-navy/10 pb-6">
+                      <div>
+                        <p className="kicker">{plan.eyebrow}</p>
+                        <h3 className="h-display mt-2 text-2xl text-navy md:text-3xl">
+                          {plan.name}
+                        </h3>
+                      </div>
+                      <p className="text-3xl font-semibold text-navy tabular-nums">
+                        {plan.currency} {plan.price}{' '}
+                        <span className="text-sm font-normal text-navy/60">/ person</span>
+                      </p>
+                    </div>
+
+                    <p className="mt-6 text-base leading-relaxed text-navy/70">
+                      {plan.summary}
+                    </p>
+
+                    <ul className="mt-7 divide-y divide-navy/10 border-y border-navy/10">
+                      {plan.inclusions.map((item, idx) => (
+                        <li
+                          key={item}
+                          className="flex items-baseline gap-4 py-3.5 text-[15px] text-navy"
+                        >
+                          <span className="text-xs font-semibold text-ocean tabular-nums">
+                            0{idx + 1}
+                          </span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                      {plan.excludedNote && (
+                        <li className="flex items-baseline gap-4 py-3.5 text-[15px] text-navy/55">
+                          <span className="text-xs font-semibold text-navy/40">—</span>
+                          <span>{plan.excludedNote}</span>
+                        </li>
+                      )}
+                    </ul>
                   </div>
-                  <div className={i % 2 === 1 ? 'lg:pr-10' : 'lg:pl-10'}>
-                    <p className="text-xs font-semibold tracking-[0.16em] text-ocean tabular-nums">
-                      {step.n}
+
+                  <div className="mt-8 flex flex-col gap-5 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="max-w-xs text-xs leading-relaxed text-navy/55">
+                      Alcohol is not included. Alcoholic drinks are ordered and paid for separately on-site.
                     </p>
-                    <h3 className="h-display mt-2 text-2xl text-navy md:text-3xl">
-                      {step.title}
-                    </h3>
-                    <p className="mt-4 text-base leading-relaxed text-navy/70">
-                      {step.text}
-                    </p>
+                    <Link href={`/checkout?plan=${plan.id}`} className="btn-outline-dark shrink-0">
+                      Choose this experience
+                    </Link>
                   </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
+
+        {/* E. THE JOURNEY — pinned 4-stage horizontal wipe showcase */}
+        <JourneyShowcase />
 
         {/* F. LOCATION */}
         <section className="section-pad bg-navy text-white">
@@ -278,24 +310,7 @@ export default function HomePage() {
 
         {/* H. FREQUENTLY ASKED QUESTIONS */}
         <section id="faq" className="section-pad bg-mist">
-          <div className="container-shell grid gap-12 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-            <div>
-              <p className="kicker">Good to Know</p>
-              <h2 className="h-display mt-3 text-3xl text-navy md:text-4xl">
-                Questions, answered
-              </h2>
-              <p className="mt-4 text-sm leading-relaxed text-navy/65">
-                Need help before booking? Message us on{' '}
-                <a href={`https://wa.me/${SITE.whatsapp}`} className="font-medium text-ocean hover:underline">
-                  WhatsApp
-                </a>{' '}
-                or visit{' '}
-                <Link href="/contact" className="font-medium text-ocean hover:underline">
-                  Contact &amp; Support
-                </Link>
-                .
-              </p>
-            </div>
+          <div className="container-shell">
             <Faq />
           </div>
         </section>
