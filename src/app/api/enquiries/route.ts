@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { forwardToCrm } from '@/lib/crm-forward';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,14 @@ export async function POST(req: NextRequest) {
       bookingRef: bookingRef ? String(bookingRef).slice(0, 40) : null,
       message: String(message).slice(0, 2000),
     },
+  });
+
+  await forwardToCrm('contact', {
+    reference: enquiry.id,
+    name: enquiry.name,
+    email: enquiry.email,
+    phone: enquiry.phone ?? '',
+    message: `[${enquiry.type}${enquiry.bookingRef ? ` · Ref ${enquiry.bookingRef}` : ''}] ${enquiry.message}`,
   });
 
   return NextResponse.json({ enquiry: { id: enquiry.id, status: enquiry.status } });

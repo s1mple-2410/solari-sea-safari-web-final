@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import Hero from '@/components/Hero';
 import Faq from '@/components/Faq';
 import JourneyShowcase from '@/components/JourneyShowcase';
 import { ADDITIONAL_PLANS, EXCLUSIONS, FAQS, INCLUSIONS, SITE } from '@/lib/site';
@@ -54,48 +55,8 @@ export default function HomePage() {
       />
       <Header />
       <main>
-        {/* B. FULL-SCREEN HERO — bottom-left typography */}
-        <section className="relative flex min-h-screen items-end bg-navy">
-          <Image
-            src="/assets/dubai-coast.webp"
-            alt="Solari Sea Safari coastal boat journey along Dubai JBR and the Arabian Gulf"
-            fill
-            priority
-            className="object-cover"
-            sizes="100vw"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-transparent"
-          />
-          <div className="container-shell relative pb-16 pt-36 text-white md:pb-24">
-            <p className="text-xs font-medium tracking-[0.18em] text-white/75 uppercase">
-              JBR · Dubai · Arabian Gulf
-            </p>
-            <h1 className="h-display mt-4 max-w-3xl text-4xl text-white sm:text-5xl md:text-6xl">
-              Your Exclusive Escape on the Sea
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85 md:text-lg">
-              A memorable escape along Dubai&apos;s coastline, combining the beauty of the Arabian Gulf with an exceptional beachfront experience.
-            </p>
-
-            <div className="mt-10 flex flex-wrap items-center gap-x-10 gap-y-5 border-t border-white/20 pt-8">
-              <div>
-                <p className="text-xs font-medium tracking-[0.16em] text-white/65 uppercase">
-                  {SITE.experience.name}
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-white tabular-nums md:text-3xl">
-                  AED {SITE.experience.price}{' '}
-                  <span className="text-sm font-normal text-white/70">/ person</span>
-                </p>
-              </div>
-
-              <Link href="/checkout" className="btn-ocean">
-                Book Your Experience
-              </Link>
-            </div>
-          </div>
-        </section>
+        {/* B. HERO — full-bleed sea-to-sunset video hero with package quick-select */}
+        <Hero />
 
         {/* C. EXPERIENCE INTRODUCTION (LEFT) + IMAGE (CENTER) + WHAT'S INCLUDED (RIGHT) */}
         <section id="experience" className="section-pad bg-white">

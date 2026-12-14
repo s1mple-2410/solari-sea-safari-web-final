@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { bookingRef } from '@/lib/stripe';
 import { EXPERIENCE_PLANS, getExperiencePlan } from '@/lib/site';
+import { forwardToCrm } from '@/lib/crm-forward';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +61,25 @@ export async function POST(req: NextRequest) {
           requests: requests ? String(requests).trim().slice(0, 1000) : null,
         },
       });
+    });
+
+    await forwardToCrm('booking', {
+      reference: booking.ref,
+      status: booking.status,
+      activity: plan.id,
+      option: 'standard',
+      date: booking.date,
+      timePref: booking.time === '10:00' ? 'flexible' : booking.time === '15:00' ? 'afternoon' : 'sunset',
+      slot: `${booking.time} GST`,
+      guests: booking.adults + booking.children,
+      estimatedTotalAED: booking.totalAmount,
+      customer: {
+        name: booking.name,
+        email: booking.email,
+        phone: booking.phone,
+        notes: booking.requests || '',
+      },
+      billing: booking.country ? { country: booking.country, notes: booking.requests || '' } : null,
     });
 
     return NextResponse.json({

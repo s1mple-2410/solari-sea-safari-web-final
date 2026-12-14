@@ -9,7 +9,12 @@
     "lint": "tsc --noEmit",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
-    "db:seed": "node prisma/seed.mjs"
+    "db:seed": "node prisma/seed.mjs",
+    "install:admin": "npm --prefix admin-panel install",
+    "dev:admin": "npm --prefix admin-panel run dev",
+    "build:admin": "npm --prefix admin-panel run build",
+    "start:admin": "npm --prefix admin-panel run start",
+    "lint:admin": "npm --prefix admin-panel run lint"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",

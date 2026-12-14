@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getStripe } from '@/lib/stripe';
 import { sendConfirmationEmail } from '@/lib/email';
+import { forwardToCrm } from '@/lib/crm-forward';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +58,20 @@ export async function POST(req: NextRequest) {
       children: booking.children,
       total: booking.totalAmount,
       currency: booking.currency,
+    });
+
+    await forwardToCrm('booking', {
+      reference: booking.ref,
+      status: 'CONFIRMED',
+      paymentStatus: 'Paid',
+      date: booking.date,
+      guests: booking.adults + booking.children,
+      estimatedTotalAED: booking.totalAmount,
+      customer: {
+        name: booking.name,
+        email: booking.email,
+        phone: booking.phone,
+      },
     });
   }
 
