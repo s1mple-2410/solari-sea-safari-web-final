@@ -1,10 +1,11 @@
 ﻿'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Banknote, CheckCircle2, Clock, Copy, CreditCard, Link2 } from 'lucide-react';
 import { CRM_CURRENCIES, type CrmCurrency, type CrmDeal, type PaymentGatewayProvider, type SafePaymentGatewayConfig } from '@/lib/crm-types';
 import { formatShortDate, useCrmMoney } from './CrmUi';
+import SaveToast from './SaveToast';
 
 const PROVIDERS: { id: PaymentGatewayProvider; label: string; note: string }[] = [
   { id: 'stripe', label: 'Stripe', note: 'Hosted Checkout + Apple Pay / Cards (UAE)' },
@@ -26,8 +27,17 @@ export default function PaymentsClient({
   const [secretKeyInput, setSecretKeyInput] = useState('');
   const [webhookSecretInput, setWebhookSecretInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [togglingGate, setTogglingGate] = useState(false);
   const [notice, setNotice] = useState('');
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' }>({
+    message: '',
+    variant: 'success',
+  });
   const [filterStatus, setFilterStatus] = useState<'all' | 'Unpaid' | 'Link Sent' | 'Paid'>('all');
+
+  const dismissToast = useCallback(() => {
+    setToast((prev) => ({ ...prev, message: '' }));
+  }, []);
 
   const stats = useMemo(() => {
     const active = deals.filter((d) => d.status !== 'Cancelled');
@@ -47,6 +57,37 @@ export default function PaymentsClient({
     [deals, filterStatus],
   );
 
+  const handleToggleGateway = async () => {
+    const nextEnabled = !config.gatewayEnabled;
+    setTogglingGate(true);
+    setNotice('');
+    setConfig((prev) => ({ ...prev, gatewayEnabled: nextEnabled }));
+    try {
+      const res = await fetch('/api/crm/payments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gatewayEnabled: nextEnabled }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setConfig(data.config);
+        const msg = data.config.gatewayEnabled
+          ? 'Changes saved — checkout payment options are now ON.'
+          : 'Changes saved — checkout payment options are now OFF.';
+        setNotice(msg);
+        setToast({ message: msg, variant: 'success' });
+      } else {
+        setConfig((prev) => ({ ...prev, gatewayEnabled: !nextEnabled }));
+        setToast({ message: 'Could not update checkout payment gate.', variant: 'error' });
+      }
+    } catch {
+      setConfig((prev) => ({ ...prev, gatewayEnabled: !nextEnabled }));
+      setToast({ message: 'Network error while updating payment gate.', variant: 'error' });
+    } finally {
+      setTogglingGate(false);
+    }
+  };
+
   const saveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -56,6 +97,7 @@ export default function PaymentsClient({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          gatewayEnabled: config.gatewayEnabled,
           provider: config.provider,
           mode: config.mode,
           currency: config.currency,
@@ -75,8 +117,14 @@ export default function PaymentsClient({
         setConfig(data.config);
         setSecretKeyInput('');
         setWebhookSecretInput('');
-        setNotice('Payment gateway settings saved.');
+        const msg = 'Changes saved — payment gateway settings updated.';
+        setNotice(msg);
+        setToast({ message: msg, variant: 'success' });
+      } else {
+        setToast({ message: 'Could not save payment gateway settings.', variant: 'error' });
       }
+    } catch {
+      setToast({ message: 'Network error while saving settings.', variant: 'error' });
     } finally {
       setSaving(false);
     }
@@ -95,18 +143,25 @@ export default function PaymentsClient({
     }
   };
 
-  const webhookUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/payment/webhook`
-      : 'https://solariseasafari.ae/api/webhooks/stripe';
+  const [webhookUrl, setWebhookUrl] = useState('https://solariseasafari.ae/api/webhooks/stripe');
+
+  useEffect(() => {
+    setWebhookUrl(`${window.location.origin}/api/payment/webhook`);
+  }, []);
 
   const copyWebhook = () => {
     navigator.clipboard?.writeText(webhookUrl);
     setNotice('Webhook URL copied.');
+    setToast({ message: 'Webhook URL copied to clipboard.', variant: 'success' });
   };
 
   return (
     <div className="grid gap-5">
+      <SaveToast
+        message={toast.message}
+        variant={toast.variant}
+        onDismiss={dismissToast}
+      />
       <div className="hidden items-center justify-between lg:flex">
         <div className="flex items-center gap-3">
           <h1 className="font-sans text-[22px] font-semibold text-[#111111]">Payment Gateway</h1>
@@ -116,6 +171,48 @@ export default function PaymentsClient({
         </div>
         {notice && <span className="rounded-lg bg-[#111111] px-3 py-1.5 text-[12px] font-medium text-white">{notice}</span>}
       </div>
+
+      {/* Checkout Payment Gate On/Off Banner */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-[#ECECEC] bg-white px-6 py-4">
+        <div>
+          <div className="font-sans text-[15px] font-semibold text-[#111111]">
+            Checkout Payment Options
+          </div>
+          <p className="mt-0.5 text-[13px] text-[#666666]">
+            {config.gatewayEnabled
+              ? 'ON — Available payment options are shown in the website checkout Payment step.'
+              : 'OFF — Payment step and payment options are completely hidden from website checkout.'}
+          </p>
+        </div>
+
+        <button
+          id="payment-gate-toggle"
+          type="button"
+          role="switch"
+          aria-checked={config.gatewayEnabled}
+          aria-label="Toggle payment options in website checkout"
+          disabled={togglingGate}
+          onClick={handleToggleGateway}
+          className={`relative inline-flex h-9 w-[86px] shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 ${
+            config.gatewayEnabled
+              ? 'bg-[#22C55E] focus:ring-[#22C55E]'
+              : 'bg-[#D1D5DB] focus:ring-[#9CA3AF]'
+          }`}
+        >
+          <span
+            className={`pointer-events-none absolute text-[11px] font-bold tracking-wider uppercase ${
+              config.gatewayEnabled ? 'left-3 text-white' : 'right-3 text-[#4B5563]'
+            }`}
+          >
+            {config.gatewayEnabled ? 'ON' : 'OFF'}
+          </span>
+          <span
+            className={`inline-block h-7 w-7 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+              config.gatewayEnabled ? 'translate-x-[50px]' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </section>
 
       {/* Stats Card */}
       <section className="rounded-[18px] border border-[#ECECEC] bg-white p-6">
@@ -207,7 +304,18 @@ export default function PaymentsClient({
             </div>
 
             <div className="space-y-2.5 rounded-[14px] border border-[#ECECEC] bg-[#FAFAFA] p-4">
-              <div className="text-[13px] font-semibold text-[#111111]">Enabled Checkout Methods</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-[#111111]">Enabled Checkout Methods</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    config.gatewayEnabled
+                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      : 'bg-[#E5E7EB] text-[#4B5563]'
+                  }`}
+                >
+                  {config.gatewayEnabled ? 'Visible on Checkout' : 'Hidden (Gate OFF)'}
+                </span>
+              </div>
               <label className="flex items-center gap-2.5 text-[13px]">
                 <input
                   type="checkbox"

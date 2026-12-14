@@ -167,6 +167,7 @@ export const CRM_CURRENCIES: { code: CrmCurrency; label: string; defaultRateFrom
 ];
 
 export interface PaymentGatewayConfig {
+  gatewayEnabled?: boolean;
   provider: PaymentGatewayProvider;
   mode: 'test' | 'live';
   currency: CrmCurrency;
@@ -183,6 +184,7 @@ export interface PaymentGatewayConfig {
 }
 
 export interface SafePaymentGatewayConfig {
+  gatewayEnabled: boolean;
   provider: PaymentGatewayProvider;
   mode: 'test' | 'live';
   currency: CrmCurrency;

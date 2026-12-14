@@ -514,6 +514,7 @@ export function sanitizeCrmSettings(s?: CrmSettings): SafeCrmSettings {
 
 function defaultPaymentConfig(): PaymentGatewayConfig {
   return {
+    gatewayEnabled: true,
     provider: 'stripe',
     mode: 'test',
     currency: 'AED',
@@ -539,6 +540,7 @@ function maskSecret(val: string): string {
 export function sanitizePaymentConfig(cfg?: PaymentGatewayConfig): SafePaymentGatewayConfig {
   const c = cfg ?? defaultPaymentConfig();
   return {
+    gatewayEnabled: c.gatewayEnabled !== false,
     provider: c.provider,
     mode: c.mode,
     currency: c.currency,
@@ -1204,6 +1206,10 @@ export async function updatePaymentGatewayConfig(
     const current = db.paymentConfig ?? defaultPaymentConfig();
     const next: PaymentGatewayConfig = {
       ...current,
+      gatewayEnabled:
+        patch.gatewayEnabled !== undefined
+          ? Boolean(patch.gatewayEnabled)
+          : current.gatewayEnabled !== false,
       provider: patch.provider ?? current.provider,
       mode: patch.mode ?? current.mode,
       currency: patch.currency ?? current.currency,

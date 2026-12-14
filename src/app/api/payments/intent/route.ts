@@ -1,10 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getStripe } from '@/lib/stripe';
+import { getPublicPaymentConfig } from '@/lib/payment-gateway';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const paymentConfig = await getPublicPaymentConfig();
+  if (!paymentConfig.gatewayEnabled) {
+    return NextResponse.json(
+      {
+        code: 'PAYMENT_DISABLED',
+        error: 'Payment options are currently turned off in Admin Panel.',
+      },
+      { status: 403 }
+    );
+  }
+
   const body = await req.json().catch(() => null);
   const ref = body?.ref ? String(body.ref) : '';
   if (!ref) {

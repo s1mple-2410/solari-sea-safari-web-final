@@ -1,11 +1,12 @@
 ﻿'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CreditCard, Eye, EyeOff, Image as ImageIcon, Plus, RotateCcw, Shield, Trash2, Upload, Users } from 'lucide-react';
 import { CRM_CURRENCIES, type CrmCurrency, type CrmUser, type SafeCrmSettings } from '@/lib/crm-types';
 import { Avatar, formatMoneyWithCurrency } from './CrmUi';
+import SaveToast from './SaveToast';
 
 export default function SettingsClient({
   initialSettings,
@@ -24,6 +25,14 @@ export default function SettingsClient({
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' }>({
+    message: '',
+    variant: 'success',
+  });
+
+  const dismissToast = useCallback(() => {
+    setToast((prev) => ({ ...prev, message: '' }));
+  }, []);
 
   const [staffForm, setStaffForm] = useState({
     name: '',
@@ -47,12 +56,19 @@ export default function SettingsClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Could not save settings.');
+        const errMsg = data.error || 'Could not save settings.';
+        setError(errMsg);
+        setToast({ message: errMsg, variant: 'error' });
         return;
       }
+      const passwordUpdated = Boolean(newPassword.trim());
+      const okMsg = passwordUpdated
+        ? 'Changes saved — admin password and CRM settings updated.'
+        : 'Changes saved — CRM settings updated.';
       setSettings(data.settings);
       setNewPassword('');
-      setNotice('CRM settings saved.');
+      setNotice(okMsg);
+      setToast({ message: okMsg, variant: 'success' });
       window.dispatchEvent(
         new CustomEvent('solari-crm-currency-updated', {
           detail: {
@@ -83,7 +99,8 @@ export default function SettingsClient({
         return;
       }
       setSettings(data.settings);
-      setNotice('CRM logo updated.');
+      setNotice('Changes saved — CRM logo updated.');
+      setToast({ message: 'Changes saved — CRM logo updated.', variant: 'success' });
       window.dispatchEvent(
         new CustomEvent('solari-crm-currency-updated', { detail: { logoUrl: data.logoUrl } }),
       );
@@ -103,7 +120,8 @@ export default function SettingsClient({
       const data = await res.json();
       if (res.ok) {
         setSettings(data.settings);
-        setNotice('Reset to default Solari Sea Safari logo.');
+        setNotice('Changes saved — reset to default logo.');
+        setToast({ message: 'Changes saved — reset to default logo.', variant: 'success' });
         window.dispatchEvent(
           new CustomEvent('solari-crm-currency-updated', { detail: { logoUrl: data.logoUrl } }),
         );
@@ -127,7 +145,8 @@ export default function SettingsClient({
       const data = await res.json();
       setUsers(data.users);
       setStaffForm({ name: '', email: '', role: 'Operations' });
-      setNotice('Staff member added.');
+      setNotice('Changes saved — staff member added.');
+      setToast({ message: 'Changes saved — staff member added.', variant: 'success' });
     }
   };
 
@@ -145,6 +164,11 @@ export default function SettingsClient({
 
   return (
     <div className="grid gap-5">
+      <SaveToast
+        message={toast.message}
+        variant={toast.variant}
+        onDismiss={dismissToast}
+      />
       <div className="hidden items-center justify-between lg:flex">
         <h1 className="font-sans text-[22px] font-semibold text-[#111111]">Settings</h1>
         <div className="flex items-center gap-2.5">

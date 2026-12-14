@@ -20,6 +20,10 @@ export async function POST(req: Request) {
   if (!body || typeof body !== 'object') {
     return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
   }
+  const brand = (body as Record<string, unknown>).brand;
+  if (brand && brand !== 'solari-sea-safari-dubai') {
+    return NextResponse.json({ error: 'Payload belongs to another storefront.' }, { status: 403 });
+  }
 
   await syncContactEnquiryToCrm(body as Record<string, unknown>);
   return NextResponse.json({ ok: true }, { status: 201 });
