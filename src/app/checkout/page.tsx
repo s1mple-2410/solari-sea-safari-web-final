@@ -7,12 +7,14 @@ import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import PhoneInput from '@/components/PhoneInput';
 import BookingDateTimePicker, {
   SlotOption,
   TIME_PREFERENCES,
   TimePreference,
 } from '@/components/BookingDateTimePicker';
 import { EXCLUSIONS, EXPERIENCE_PLANS, getExperiencePlan, SITE } from '@/lib/site';
+import { validateEmail, validatePhone } from '@/lib/validation';
 
 interface PendingBooking {
   ref: string;
@@ -145,7 +147,9 @@ function CheckoutContent() {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [country, setCountry] = useState('');
   const [requests, setRequests] = useState('');
 
@@ -198,6 +202,7 @@ function CheckoutContent() {
   const selectedSlot = slots.find(s => s.id === slotId);
   const totalGuests = adults + children;
   const totalAmount = totalGuests * selectedPlan.price;
+  const emailError = email.trim() ? validateEmail(email) : null;
 
   function invalidatePendingBooking() {
     if (pendingBooking || clientSecret || paymentGatewayUnavailable) {
@@ -239,6 +244,8 @@ function CheckoutContent() {
   async function handleProceedToPayment(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setEmailTouched(true);
+    setPhoneTouched(true);
     setPaymentGatewayUnavailable(null);
 
     if (!slotId) {
@@ -253,8 +260,14 @@ function CheckoutContent() {
       setError('Please enter your full name, email address, and phone number.');
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
+    const emailValidation = validateEmail(email);
+    if (emailValidation) {
+      setError(emailValidation);
+      return;
+    }
+    const phoneValidation = validatePhone(phone, true);
+    if (phoneValidation) {
+      setError(phoneValidation);
       return;
     }
 
@@ -593,30 +606,37 @@ function CheckoutContent() {
                           setEmail(e.target.value);
                           invalidatePendingBooking();
                         }}
-                        placeholder="you@example.com"
-                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                        onBlur={() => setEmailTouched(true)}
+                        placeholder="you@gmail.com"
+                        aria-invalid={Boolean(emailTouched && emailError)}
+                        className={`mt-2 w-full border px-4 py-3 text-sm text-navy focus:outline-none ${
+                          emailTouched && emailError
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-navy/20 focus:border-ocean'
+                        }`}
                       />
+                      {emailTouched && emailError ? (
+                        <p className="mt-1.5 text-xs text-red-700">{emailError}</p>
+                      ) : email.trim() && !emailError ? (
+                        <p className="mt-1.5 text-xs text-ocean">Valid email address</p>
+                      ) : null}
                     </div>
 
-                    <div>
-                      <label htmlFor="g-phone" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                        Phone / WhatsApp *
-                      </label>
-                      <input
-                        id="g-phone"
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={e => {
-                          setPhone(e.target.value);
-                          invalidatePendingBooking();
-                        }}
-                        placeholder="+971 50 000 0000"
-                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
-                      />
-                    </div>
+                    <PhoneInput
+                      id="g-phone"
+                      label="Phone / WhatsApp *"
+                      required
+                      value={phone}
+                      onChange={val => {
+                        setPhone(val);
+                        invalidatePendingBooking();
+                      }}
+                      touched={phoneTouched}
+                      onBlur={() => setPhoneTouched(true)}
+                      className="sm:col-span-2"
+                    />
 
-                    <div>
+                    <div className="sm:col-span-2">
                       <label htmlFor="g-country" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
                         Country
                       </label>

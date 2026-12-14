@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { forwardToCrm } from '@/lib/crm-forward';
+import { sanitizePhoneInput, validateEmail, validatePhone } from '@/lib/validation';
+import { checkEmailDomainMx } from '@/lib/email-dns';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +18,18 @@ export async function POST(req: NextRequest) {
   if (!name || !email || !message) {
     return NextResponse.json({ error: 'Name, email, and message are required.' }, { status: 400 });
   }
-  if (!/^\S+@\S+\.\S+$/.test(String(email))) {
-    return NextResponse.json({ error: 'Invalid email address.' }, { status: 400 });
+  const emailValidation = validateEmail(String(email));
+  if (emailValidation) {
+    return NextResponse.json({ error: emailValidation }, { status: 400 });
+  }
+  const mxStatus = await checkEmailDomainMx(String(email));
+  if (mxStatus === 'invalid') {
+    return NextResponse.json({ error: 'This email domain cannot receive mail. Please enter a valid email address.' }, { status: 400 });
+  }
+  const cleanPhone = phone ? sanitizePhoneInput(String(phone)) : '';
+  const phoneValidation = validatePhone(cleanPhone, false);
+  if (phoneValidation) {
+    return NextResponse.json({ error: phoneValidation }, { status: 400 });
   }
   if (!['GENERAL', 'BOOKING', 'COMPLAINT'].includes(enquiryType)) {
     return NextResponse.json({ error: 'Invalid enquiry type.' }, { status: 400 });
@@ -27,8 +39,8 @@ export async function POST(req: NextRequest) {
     data: {
       type: enquiryType,
       name: String(name).slice(0, 120),
-      email: String(email).slice(0, 120),
-      phone: phone ? String(phone).slice(0, 40) : null,
+      email: String(email).trim().slice(0, 120),
+      phone: cleanPhone ? cleanPhone.slice(0, 40) : null,
       bookingRef: bookingRef ? String(bookingRef).slice(0, 40) : null,
       message: String(message).slice(0, 2000),
     },

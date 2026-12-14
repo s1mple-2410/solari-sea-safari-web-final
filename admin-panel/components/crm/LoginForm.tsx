@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function LoginForm({
   defaultEmailHint,
@@ -15,6 +16,7 @@ export default function LoginForm({
   const router = useRouter();
   const [email, setEmail] = useState(defaultEmailHint || '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -62,16 +64,26 @@ export default function LoginForm({
           className="w-full rounded-[10px] border border-[#ECECEC] bg-white px-3 py-2.5 text-[#1F1F1F] focus:border-[#BDBDBD] focus:outline-none"
         />
 
-        <input
-          id="crm-password"
-          type="password"
-          required
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          className="w-full rounded-[10px] border border-[#ECECEC] bg-white px-3 py-2.5 text-[#1F1F1F] focus:border-[#BDBDBD] focus:outline-none"
-        />
+        <div className="relative">
+          <input
+            id="crm-password"
+            type={showPassword ? 'text' : 'password'}
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password"
+            className="w-full rounded-[10px] border border-[#ECECEC] bg-white py-2.5 pl-3 pr-10 text-[#1F1F1F] focus:border-[#BDBDBD] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#8A8A8A] hover:text-[#111111]"
+          >
+            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        </div>
 
         <button
           type="submit"

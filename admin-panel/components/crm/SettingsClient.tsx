@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CreditCard, Image as ImageIcon, Plus, RotateCcw, Shield, Trash2, Upload, Users } from 'lucide-react';
+import { CreditCard, Eye, EyeOff, Image as ImageIcon, Plus, RotateCcw, Shield, Trash2, Upload, Users } from 'lucide-react';
 import { CRM_CURRENCIES, type CrmCurrency, type CrmUser, type SafeCrmSettings } from '@/lib/crm-types';
 import { Avatar, formatMoneyWithCurrency } from './CrmUi';
 
@@ -19,6 +19,7 @@ export default function SettingsClient({
   const [settings, setSettings] = useState<SafeCrmSettings>(initialSettings);
   const [users, setUsers] = useState<CrmUser[]>(initialUsers);
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [notice, setNotice] = useState('');
@@ -478,13 +479,23 @@ export default function SettingsClient({
             </div>
             <div>
               <label className="text-[13px] text-[#8A8A8A]">New Admin Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min 6 characters (leave blank to keep)"
-                className="mt-1 w-full rounded-[10px] border border-[#ECECEC] px-3 py-2"
-              />
+              <div className="relative mt-1">
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters (leave blank to keep)"
+                  className="w-full rounded-[10px] border border-[#ECECEC] py-2 pl-3 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((v) => !v)}
+                  aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#8A8A8A] hover:text-[#111111]"
+                >
+                  {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
 
             <button

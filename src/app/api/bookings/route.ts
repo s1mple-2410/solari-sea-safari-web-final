@@ -3,6 +3,8 @@ import { prisma } from '@/lib/db';
 import { bookingRef } from '@/lib/stripe';
 import { EXPERIENCE_PLANS, getExperiencePlan } from '@/lib/site';
 import { forwardToCrm } from '@/lib/crm-forward';
+import { sanitizePhoneInput, validateEmail, validatePhone } from '@/lib/validation';
+import { checkEmailDomainMx } from '@/lib/email-dns';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,8 +28,18 @@ export async function POST(req: NextRequest) {
   if (!Number.isInteger(adultsN) || adultsN < 1 || adultsN > 20 || !Number.isInteger(childrenN) || childrenN < 0 || childrenN > 10) {
     return NextResponse.json({ error: 'Invalid guest numbers.' }, { status: 400 });
   }
-  if (!/^\S+@\S+\.\S+$/.test(String(email))) {
-    return NextResponse.json({ error: 'Invalid email address.' }, { status: 400 });
+  const emailValidation = validateEmail(String(email));
+  if (emailValidation) {
+    return NextResponse.json({ error: emailValidation }, { status: 400 });
+  }
+  const mxStatus = await checkEmailDomainMx(String(email));
+  if (mxStatus === 'invalid') {
+    return NextResponse.json({ error: 'This email domain cannot receive mail. Please enter a valid email address.' }, { status: 400 });
+  }
+  const cleanPhone = sanitizePhoneInput(String(phone));
+  const phoneValidation = validatePhone(cleanPhone, true);
+  if (phoneValidation) {
+    return NextResponse.json({ error: phoneValidation }, { status: 400 });
   }
 
   try {
@@ -56,7 +68,7 @@ export async function POST(req: NextRequest) {
           totalAmount: plan.price * (adultsN + childrenN),
           name: String(name).trim().slice(0, 120),
           email: String(email).trim().slice(0, 120),
-          phone: String(phone).trim().slice(0, 40),
+          phone: cleanPhone.slice(0, 40),
           country: country ? String(country).trim().slice(0, 60) : null,
           requests: requests ? String(requests).trim().slice(0, 1000) : null,
         },

@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import PhoneInput from '@/components/PhoneInput';
 import { SITE } from '@/lib/site';
+import { validateEmail, validatePhone } from '@/lib/validation';
 
 type EnquiryTab = 'GENERAL' | 'BOOKING' | 'COMPLAINT';
 
@@ -32,7 +34,9 @@ export default function ContactPage() {
   const [type, setType] = useState<EnquiryTab>('GENERAL');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [bookingRef, setBookingRef] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -40,17 +44,26 @@ export default function ContactPage() {
   const [sentId, setSentId] = useState<string | null>(null);
 
   const activeTab = TABS.find(t => t.id === type) ?? TABS[0];
+  const emailError = email.trim() ? validateEmail(email) : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setEmailTouched(true);
+    setPhoneTouched(true);
 
     if (!name.trim() || !email.trim() || !message.trim()) {
       setError('Please complete your name, email address, and message.');
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
+    const emailValidation = validateEmail(email);
+    if (emailValidation) {
+      setError(emailValidation);
+      return;
+    }
+    const phoneValidation = validatePhone(phone, false);
+    if (phoneValidation) {
+      setError(phoneValidation);
       return;
     }
     if (type !== 'GENERAL' && !bookingRef.trim()) {
@@ -260,26 +273,33 @@ export default function ContactPage() {
                         required
                         value={email}
                         onChange={e => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy focus:border-ocean focus:outline-none"
+                        onBlur={() => setEmailTouched(true)}
+                        placeholder="you@gmail.com"
+                        aria-invalid={Boolean(emailTouched && emailError)}
+                        className={`mt-2 w-full border px-4 py-3 text-sm text-navy focus:outline-none ${
+                          emailTouched && emailError
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-navy/20 focus:border-ocean'
+                        }`}
                       />
+                      {emailTouched && emailError ? (
+                        <p className="mt-1.5 text-xs text-red-700">{emailError}</p>
+                      ) : email.trim() && !emailError ? (
+                        <p className="mt-1.5 text-xs text-ocean">Valid email address</p>
+                      ) : null}
                     </div>
 
-                    <div>
-                      <label htmlFor="c-phone" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
-                        Phone / WhatsApp
-                      </label>
-                      <input
-                        id="c-phone"
-                        type="tel"
-                        value={phone}
-                        onChange={e => setPhone(e.target.value)}
-                        placeholder="+971 50 000 0000"
-                        className="mt-2 w-full border border-navy/20 px-4 py-3 text-sm text-navy tabular-nums focus:border-ocean focus:outline-none"
-                      />
-                    </div>
+                    <PhoneInput
+                      id="c-phone"
+                      label="Phone / WhatsApp"
+                      value={phone}
+                      onChange={setPhone}
+                      touched={phoneTouched}
+                      onBlur={() => setPhoneTouched(true)}
+                      className="sm:col-span-2"
+                    />
 
-                    <div>
+                    <div className="sm:col-span-2">
                       <label htmlFor="c-ref" className="block text-xs font-semibold tracking-[0.12em] text-navy/75 uppercase">
                         Booking Reference {type === 'GENERAL' ? '(Optional)' : '*'}
                       </label>
